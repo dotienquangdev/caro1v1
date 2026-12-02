@@ -4,8 +4,19 @@ const path = require("path");
 const crypto = require("crypto");
 
 const PORT = Number(process.env.PORT) || 3000;
-const SIZE = 20;
+const SIZE = 30;
 const rooms = new Map();
+
+function openingMoves() {
+  const index = Math.floor(SIZE / 2) * SIZE + Math.floor(SIZE / 2);
+  return [{ index, player: "O" }];
+}
+
+function openingBoard(moves) {
+  const board = Array(SIZE * SIZE).fill(null);
+  for (const move of moves) board[move.index] = move.player;
+  return board;
+}
 
 function randomId(length = 24) {
   return crypto.randomBytes(length).toString("hex");
@@ -21,9 +32,11 @@ function roomCode() {
 
 function createRoom() {
   const code = roomCode();
+  const moves = openingMoves();
   const room = {
     code,
-    board: Array(SIZE * SIZE).fill(null),
+    board: openingBoard(moves),
+    moves,
     current: "X",
     status: "waiting",
     winner: null,
@@ -44,6 +57,8 @@ function publicState(room, token) {
     current: room.current,
     status: room.status,
     winner: room.winner,
+    canUndo: room.status !== "waiting" && room.moves.length > 0,
+    rematchRequestedByYou: room.rematch.has(getPlayer(room, token)),
     you,
   };
 }
@@ -215,6 +230,7 @@ const server = http.createServer(async (request, response) => {
         return sendJson(response, 400, { error: "Ô đã có quân" });
 
       room.board[index] = player;
+      room.moves.push({ index, player });
       if (findWinner(room.board, index)) {
         room.status = "won";
         room.winner = player;
@@ -223,6 +239,34 @@ const server = http.createServer(async (request, response) => {
       } else {
         room.current = player === "X" ? "O" : "X";
       }
+      broadcast(room);
+      sendJson(response, 200, { ok: true });
+    } catch (error) {
+      sendJson(response, 400, { error: error.message });
+    }
+    return;
+  }
+
+  const undoMatch = url.pathname.match(/^\/api\/rooms\/([A-Z0-9]+)\/undo$/);
+  if (request.method === "POST" && undoMatch) {
+    try {
+      const room = rooms.get(undoMatch[1]);
+      if (!room)
+        return sendJson(response, 404, { error: "Không tìm thấy phòng" });
+      const body = await readJson(request);
+      if (!getPlayer(room, body.token))
+        return sendJson(response, 403, { error: "Người chơi không hợp lệ" });
+      if (room.status === "waiting")
+        return sendJson(response, 400, { error: "Trận đấu chưa bắt đầu" });
+      const lastMove = room.moves.pop();
+      if (!lastMove)
+        return sendJson(response, 400, { error: "Không còn nước đi để hoàn tác" });
+
+      room.board[lastMove.index] = null;
+      room.current = lastMove.player;
+      room.status = "playing";
+      room.winner = null;
+      room.rematch.clear();
       broadcast(room);
       sendJson(response, 200, { ok: true });
     } catch (error) {
@@ -245,7 +289,8 @@ const server = http.createServer(async (request, response) => {
         return sendJson(response, 403, { error: "Người chơi không hợp lệ" });
       room.rematch.add(player);
       if (room.rematch.size === 2) {
-        room.board = Array(SIZE * SIZE).fill(null);
+        room.moves = openingMoves();
+        room.board = openingBoard(room.moves);
         room.current = "X";
         room.status = "playing";
         room.winner = null;

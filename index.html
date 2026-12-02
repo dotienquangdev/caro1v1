@@ -101,10 +101,11 @@
         padding: 6px;
       }
       #board {
-        --size: 15;
+        --size: 30;
         display: grid;
         grid-template-columns: repeat(var(--size), 1fr);
-        width: min(100%, 620px);
+        width: min(100%, 720px);
+        min-width: 600px;
         aspect-ratio: 1;
         margin: auto;
         background: #dfbc76;
@@ -202,6 +203,7 @@
         <div id="status" class="status">Đang kết nối...</div>
         <div class="board-wrap"><div id="board"></div></div>
         <div class="actions">
+          <button id="undoBtn" style="background: #263d60" disabled>↶ Hoàn tác</button>
           <button id="rematchBtn" disabled>Chơi lại</button>
           <button id="leaveBtn" style="background: #263d60">Rời phòng</button>
         </div>
@@ -209,13 +211,14 @@
     </main>
 
     <script>
-      const SIZE = 15;
+      const SIZE = 30;
       const lobby = document.querySelector("#lobby");
       const game = document.querySelector("#game");
       const boardEl = document.querySelector("#board");
       const statusEl = document.querySelector("#status");
       const roomCodeEl = document.querySelector("#roomCode");
       const rematchBtn = document.querySelector("#rematchBtn");
+      const undoBtn = document.querySelector("#undoBtn");
       let state = null;
       let token = null;
       let roomCode = null;
@@ -305,6 +308,7 @@
 
       function render(next) {
         state = next;
+        rematchRequested = next.rematchRequestedByYou;
         [...boardEl.children].forEach((cell, i) => {
           cell.className = "cell";
           if (next.board[i]) cell.classList.add(next.board[i].toLowerCase());
@@ -331,7 +335,7 @@
         rematchBtn.textContent = rematchRequested
           ? "Đã sẵn sàng..."
           : "Chơi lại";
-        if (next.status !== "playing") rematchBtn.disabled = false;
+        undoBtn.disabled = !next.canUndo;
       }
 
       async function makeMove(index) {
@@ -363,6 +367,20 @@
         }
       }
 
+      async function undo() {
+        if (!state || !state.canUndo) return;
+        undoBtn.disabled = true;
+        try {
+          await api(`/api/rooms/${roomCode}/undo`, {
+            method: "POST",
+            body: JSON.stringify({ token }),
+          });
+        } catch (error) {
+          undoBtn.disabled = false;
+          alert(error.message);
+        }
+      }
+
       function leaveRoom() {
         if (eventSource) eventSource.close();
         sessionStorage.removeItem("caro-room");
@@ -386,6 +404,7 @@
         );
       });
       document.querySelector("#leaveBtn").addEventListener("click", leaveRoom);
+      undoBtn.addEventListener("click", undo);
       rematchBtn.addEventListener("click", rematch);
 
       const savedRoom = sessionStorage.getItem("caro-room");
