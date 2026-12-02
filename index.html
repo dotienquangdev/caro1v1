@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Caro 1v1</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, system-ui, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: radial-gradient(circle at top, #1c2f55, #09111f 70%);
+        color: #eef5ff;
+      }
+      .app {
+        width: min(94vw, 760px);
+        text-align: center;
+      }
+      h1 {
+        margin: 0 0 14px;
+        letter-spacing: 4px;
+      }
+      .panel {
+        background: rgba(12, 24, 44, 0.86);
+        border: 1px solid #2a4166;
+        border-radius: 18px;
+        padding: 16px;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+      }
+      .lobby {
+        display: grid;
+        gap: 12px;
+        max-width: 420px;
+        margin: 0 auto 18px;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+      }
+      input,
+      button {
+        border: 0;
+        border-radius: 10px;
+        padding: 12px 14px;
+        font-size: 15px;
+      }
+      input {
+        flex: 1;
+        min-width: 0;
+        background: #182b49;
+        color: white;
+        text-transform: uppercase;
+      }
+      input::placeholder {
+        color: #94a7c4;
+        text-transform: none;
+      }
+      button {
+        cursor: pointer;
+        background: #4f87ff;
+        color: white;
+        font-weight: 750;
+      }
+      button:hover {
+        filter: brightness(1.08);
+      }
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+      }
+      .room-line {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .room-code {
+        color: #8db4ff;
+        font-size: 20px;
+        letter-spacing: 3px;
+      }
+      .status {
+        min-height: 24px;
+        font-weight: 700;
+        color: #dce8ff;
+      }
+      .board-wrap {
+        width: 100%;
+        overflow: auto;
+        border-radius: 12px;
+        background: #d8b46a;
+        padding: 6px;
+      }
+      #board {
+        --size: 15;
+        display: grid;
+        grid-template-columns: repeat(var(--size), 1fr);
+        width: min(100%, 620px);
+        aspect-ratio: 1;
+        margin: auto;
+        background: #dfbc76;
+      }
+      .cell {
+        position: relative;
+        border-right: 1px solid rgba(74, 50, 20, 0.38);
+        border-bottom: 1px solid rgba(74, 50, 20, 0.38);
+        background: transparent;
+        padding: 0;
+        border-radius: 0;
+        min-width: 0;
+      }
+      .cell.x::before,
+      .cell.x::after {
+        content: "";
+        position: absolute;
+        width: 68%;
+        height: 12%;
+        left: 16%;
+        top: 44%;
+        border-radius: 8px;
+        background: #ef4e58;
+      }
+      .cell.x::before {
+        transform: rotate(45deg);
+      }
+      .cell.x::after {
+        transform: rotate(-45deg);
+      }
+      .cell.o::before {
+        content: "";
+        position: absolute;
+        width: 64%;
+        height: 64%;
+        left: 18%;
+        top: 18%;
+        border: clamp(3px, 0.55vw, 6px) solid #2a63dd;
+        border-radius: 50%;
+      }
+      .hidden {
+        display: none !important;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .actions button {
+        flex: 1;
+      }
+      #copyBtn {
+        width: 90px;
+        padding: 8px;
+        background: #263d60;
+      }
+      @media (max-width: 520px) {
+        .app {
+          width: 96vw;
+        }
+        .panel {
+          padding: 10px;
+          border-radius: 14px;
+        }
+        h1 {
+          font-size: 26px;
+        }
+        .room-line {
+          align-items: flex-start;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <h1>♜ CỜ CARO</h1>
+      <section id="lobby" class="panel lobby">
+        <button id="createBtn">Tạo phòng mới</button>
+        <div class="row">
+          <input
+            id="roomInput"
+            maxlength="6"
+            placeholder="Nhập mã phòng"
+            autocomplete="off"
+          />
+          <button id="joinBtn">Vào phòng</button>
+        </div>
+      </section>
+
+      <section id="game" class="panel hidden">
+        <div class="room-line">
+          <div>Mã phòng: <strong id="roomCode" class="room-code"></strong></div>
+          <button id="copyBtn">Copy mã</button>
+        </div>
+        <div id="status" class="status">Đang kết nối...</div>
+        <div class="board-wrap"><div id="board"></div></div>
+        <div class="actions">
+          <button id="rematchBtn" disabled>Chơi lại</button>
+          <button id="leaveBtn" style="background: #263d60">Rời phòng</button>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const SIZE = 15;
+      const lobby = document.querySelector("#lobby");
+      const game = document.querySelector("#game");
+      const boardEl = document.querySelector("#board");
+      const statusEl = document.querySelector("#status");
+      const roomCodeEl = document.querySelector("#roomCode");
+      const rematchBtn = document.querySelector("#rematchBtn");
+      let state = null;
+      let token = null;
+      let roomCode = null;
+      let eventSource = null;
+      let rematchRequested = false;
+      const serverOrigin =
+        window.location.port && window.location.port !== "3000"
+          ? `${window.location.protocol}//${window.location.hostname}:3000`
+          : window.location.protocol === "file:"
+            ? "http://localhost:3000"
+            : window.location.origin;
+
+      boardEl.style.setProperty("--size", SIZE);
+      for (let i = 0; i < SIZE * SIZE; i++) {
+        const cell = document.createElement("button");
+        cell.className = "cell";
+        cell.dataset.index = i;
+        cell.addEventListener("click", () => makeMove(i));
+        boardEl.appendChild(cell);
+      }
+
+      async function api(path, options = {}) {
+        const response = await fetch(`${serverOrigin}${path}`, {
+          ...options,
+          headers: {
+            "Content-Type": "application/json",
+            ...(options.headers || {}),
+          },
+        });
+        const text = await response.text();
+        let data = {};
+        try {
+          data = text ? JSON.parse(text) : {};
+        } catch {
+          throw new Error(
+            "Máy chủ chưa khởi động hoặc không truy cập được API",
+          );
+        }
+        if (!response.ok) throw new Error(data.error || "Có lỗi xảy ra");
+        return data;
+      }
+
+      async function createRoom() {
+        try {
+          const data = await api("/api/rooms", { method: "POST", body: "{}" });
+          enterRoom(data.room, data.token);
+        } catch (error) {
+          alert(error.message);
+        }
+      }
+
+      async function joinRoom() {
+        const code = document
+          .querySelector("#roomInput")
+          .value.trim()
+          .toUpperCase();
+        if (!code) return alert("Hãy nhập mã phòng");
+        try {
+          const data = await api(
+            `/api/rooms/${encodeURIComponent(code)}/join`,
+            { method: "POST", body: "{}" },
+          );
+          enterRoom(data.room, data.token);
+        } catch (error) {
+          alert(error.message);
+        }
+      }
+
+      function enterRoom(code, playerToken) {
+        roomCode = code;
+        token = playerToken;
+        rematchRequested = false;
+        lobby.classList.add("hidden");
+        game.classList.remove("hidden");
+        roomCodeEl.textContent = roomCode;
+        sessionStorage.setItem("caro-room", roomCode);
+        sessionStorage.setItem("caro-token", token);
+        if (eventSource) eventSource.close();
+        eventSource = new EventSource(
+          `${serverOrigin}/api/rooms/${roomCode}/stream?token=${encodeURIComponent(token)}`,
+        );
+        eventSource.onmessage = (event) => render(JSON.parse(event.data));
+        eventSource.onerror = () => {
+          statusEl.textContent = "Mất kết nối. Đang thử lại...";
+        };
+      }
+
+      function render(next) {
+        state = next;
+        [...boardEl.children].forEach((cell, i) => {
+          cell.className = "cell";
+          if (next.board[i]) cell.classList.add(next.board[i].toLowerCase());
+        });
+        if (next.status === "waiting") {
+          statusEl.textContent = "Đang chờ người chơi thứ hai...";
+        } else if (next.status === "won") {
+          statusEl.textContent =
+            next.winner === next.you
+              ? "🎉 Bạn đã thắng!"
+              : "Người kia đã thắng!";
+        } else if (next.status === "draw") {
+          statusEl.textContent = "Hòa!";
+        } else {
+          statusEl.textContent =
+            next.current === next.you
+              ? `Lượt của bạn — quân ${next.you}`
+              : `Lượt đối thủ — quân ${next.current}`;
+        }
+        rematchBtn.disabled =
+          next.status === "waiting" ||
+          next.status === "playing" ||
+          rematchRequested;
+        rematchBtn.textContent = rematchRequested
+          ? "Đã sẵn sàng..."
+          : "Chơi lại";
+        if (next.status !== "playing") rematchBtn.disabled = false;
+      }
+
+      async function makeMove(index) {
+        if (!state || state.status !== "playing" || state.current !== state.you)
+          return;
+        if (state.board[index]) return;
+        try {
+          await api(`/api/rooms/${roomCode}/move`, {
+            method: "POST",
+            body: JSON.stringify({ token, index }),
+          });
+        } catch (error) {
+          alert(error.message);
+        }
+      }
+
+      async function rematch() {
+        rematchRequested = true;
+        rematchBtn.disabled = true;
+        try {
+          await api(`/api/rooms/${roomCode}/rematch`, {
+            method: "POST",
+            body: JSON.stringify({ token }),
+          });
+        } catch (error) {
+          rematchRequested = false;
+          rematchBtn.disabled = false;
+          alert(error.message);
+        }
+      }
+
+      function leaveRoom() {
+        if (eventSource) eventSource.close();
+        sessionStorage.removeItem("caro-room");
+        sessionStorage.removeItem("caro-token");
+        game.classList.add("hidden");
+        lobby.classList.remove("hidden");
+        roomCode = token = null;
+      }
+
+      document
+        .querySelector("#createBtn")
+        .addEventListener("click", createRoom);
+      document.querySelector("#joinBtn").addEventListener("click", joinRoom);
+      document.querySelector("#copyBtn").addEventListener("click", async () => {
+        await navigator.clipboard?.writeText(roomCode);
+        const old = document.querySelector("#copyBtn").textContent;
+        document.querySelector("#copyBtn").textContent = "Đã copy";
+        setTimeout(
+          () => (document.querySelector("#copyBtn").textContent = old),
+          900,
+        );
+      });
+      document.querySelector("#leaveBtn").addEventListener("click", leaveRoom);
+      rematchBtn.addEventListener("click", rematch);
+
+      const savedRoom = sessionStorage.getItem("caro-room");
+      const savedToken = sessionStorage.getItem("caro-token");
+      if (savedRoom && savedToken) enterRoom(savedRoom, savedToken);
+    </script>
+  </body>
+</html>
