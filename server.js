@@ -260,7 +260,9 @@ const server = http.createServer(async (request, response) => {
         return sendJson(response, 400, { error: "Trận đấu chưa bắt đầu" });
       const lastMove = room.moves.pop();
       if (!lastMove)
-        return sendJson(response, 400, { error: "Không còn nước đi để hoàn tác" });
+        return sendJson(response, 400, {
+          error: "Không còn nước đi để hoàn tác",
+        });
 
       room.board[lastMove.index] = null;
       room.current = lastMove.player;
